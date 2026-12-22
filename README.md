@@ -1,103 +1,61 @@
 # kivos
 
-I wrote kivos after the third time token map in color values broke a release; it is one Python file.
+Email address list cleaning tool: kivos normalises, deduplicates and syntax checks a list of addresses without sending any mail.
 
-kivos - token map for color values, in Python
+## Lists decay
 
+Addresses collected from forms, spreadsheets and old exports arrive with stray spaces, angle brackets, display names, mixed capitals and typos in popular domains. Sending to them as they are raises bounce rates, and providers judge senders on bounces.
 
-## Links
-
-- [Releases](https://github.com/gomyx/kivos/releases) and [wiki](https://github.com/gomyx/kivos/wiki)
-
-## Getting it
+## Usage
 
 ```sh
-pip install git+https://github.com/gomyx/kivos
+kivos contacts.csv --column email -o clean.csv
+kivos --suggest-typos signups.txt
+kivos --merge newsletter.csv events.csv
 ```
 
-Single file, standard library only. Works on Python 3.10 or newer.
+Rows that are rejected go to a second file with the reason, so nothing disappears without trace.
 
-## Running it
+## Normalisation
 
-```sh
-python -m kivos sample.color
-```
+The domain part is lowercased, internationalised domains are converted to their ASCII form for comparison and surrounding decoration is removed. The local part keeps its case, because the standard permits it to be significant, although almost no provider treats it that way. `--fold-local` lowercases it too when you know your audience.
 
-From code:
+## Duplicates
 
-```python
-from main import run
+Exact duplicates after normalisation are merged, keeping the first row and filling its empty columns from later ones. Plus suffixes and dots in certain providers' addresses can point to one inbox. These are only reported as probable duplicates, since removing a tagged address may discard a choice the person made deliberately.
 
-code = run(["--format ndjson", "sample.color"])
-raise SystemExit(code)
-```
+## Syntax
 
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
+Checks follow the practical subset of the standard that real servers accept: one at sign, a local part within 64 characters and a domain with a dot and valid labels. Quoted local parts are technically legal and rejected by default with a distinct reason.
 
-## Flags
+## Typos
 
-| Option | Effect |
-|---|---|
-| `--limit N` | inspect at most N colors |
-| `-` | read from stdin |
-| `--fail-fast` | stop at the first finding |
+A small table maps frequent misspellings of large providers to the intended domain. Suggestions are written to a column and never applied automatically, because some odd looking domains are real.
 
-## Motivation
+## Role and throwaway addresses
 
-Background. Named CSS colors differ slightly from X11 names with the same spelling. On top of that, alpha may be written as 0-1 or as a percentage.
+Addresses such as `info@` or `postmaster@` and domains known for disposable inboxes are marked, not removed. Whether to mail them is a policy decision that depends on the list.
 
-## What it catches
+## What it cannot do
 
-- WCAG contrast uses relative luminance, not perceived lightness.
-- SRGB values are gamma-encoded, so averaging them darkens the result.
-- Hex colors come in 3, 4, 6 and 8 digit forms.
-- HSL lightness is not perceptually uniform; OKLCH is closer.
+It does not confirm that a mailbox exists. Probing servers for that is unreliable and often treated as abuse. `--mx` optionally checks that each domain has a mail record, using ordinary DNS lookups with a cache.
 
-## Questions
+## Data handling
 
-**Does it work in pipelines?**
-That is the main use. Check the exit code, or parse the ndjson.
+Everything runs locally and no address is transmitted except as a domain in a DNS query when that option is on. Logs contain counts and not addresses.
 
-**Why one file?**
-So it can be vendored into a repo and reviewed in a few minutes.
+## Exit status
 
+It exits 0 when it finishes, 1 if any row was rejected under `--strict` and 2 if the input could not be read. The summary shows totals by rejection reason, which tells you which form or import is producing the bad data.
 
-## Helping out
+## Character set problems
 
-Bug reports with a tiny reproducing color get fixed first.
+Exports from older mail clients are often Windows-1252, and a name with an accent can turn the whole line into mojibake. The input encoding is detected, reported and can be forced with `--encoding`.
 
-## Notes on color values
+## Repeatable runs
 
-Named CSS colors differ slightly from X11 names with the same spelling. Alpha may be written as 0-1 or as a percentage. WCAG contrast uses relative luminance, not perceived lightness. SRGB values are gamma-encoded, so averaging them darkens the result. Hex colors come in 3, 4, 6 and 8 digit forms. HSL lightness is not perceptually uniform; OKLCH is closer.
+The same input and options always give byte identical output, with rows kept in their original order. That property matters when a cleaned list is reviewed by a second person, because the difference between two runs then shows only real changes to the source data.
 
-## Sample output
+## Installing
 
-```
-kivos [repair] color #1: named CSS colors differ slightly from X11 names with the sam
-kivos [pass] color #2: alpha may be written as 0-1 or as a percentage
-kivos [note] color #3: WCAG contrast uses relative luminance, not perceived lightne
-kivos [repair] color #4: sRGB values are gamma-encoded, so averaging them darkens the
-kivos [note] color #5: hex colors come in 3, 4, 6 and 8 digit forms
-kivos [note] color #6: HSL lightness is not perceptually uniform; OKLCH is closer
-kivos [note] color #7: named CSS colors differ slightly from X11 names with the sam
-```
-
-## Tests
-
-Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
-
-## Choices made
-
-Strict by default, with flags to loosen. Output is ordered and reproducible. Flags only, no config file.
-
-## History
-
-- v0.1.0: initial tagged release.
-
-## Scope
-
-kivos only handles token map for color values. Anything outside that, such as converting formats or fixing unrelated problems, is left to other tools so the output stays small and predictable.
-
-## Status
-
-The project is young but used daily. Each release is listed on the releases page with notes, and the changelog file mirrors those notes.
+One script and the standard library are enough.
